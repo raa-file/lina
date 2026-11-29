@@ -124,6 +124,17 @@ input.f{font-family:inherit;font-size:24px;text-align:center;border:3px solid #e
 .seq .q{color:var(--pink);font-weight:800;border:4px dashed var(--pink);border-radius:16px;padding:0 12px}
 .shadow{font-size:120px;line-height:1;filter:brightness(0) opacity(.7)}
 .hero{font-size:110px;line-height:1}
+.mz{position:relative;background:#c8f1a8;border-radius:24px;box-shadow:0 6px 0 #9fd67a;touch-action:none;direction:ltr}
+.mz svg{position:absolute;inset:0;width:100%;height:100%}
+.mz-hero,.mz-goal{position:absolute;display:grid;place-items:center;line-height:1;pointer-events:none}
+.mz-hero{transition:left .12s,top .12s;z-index:2}
+.mz-hero.win{animation:hop .45s 3}
+.mz-goal{animation:wig 1.4s ease-in-out infinite}
+@keyframes hop{50%{transform:translateY(-35%)}}
+@keyframes wig{50%{transform:rotate(-12deg) scale(1.08)}}
+.pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,58px);gap:6px;direction:ltr}
+.pad button{background:#fff;border-radius:18px;font-size:28px;font-weight:800;box-shadow:0 4px 0 #e3d6f2;color:#2f1d5c}
+.pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #e3d6f2}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:90}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -303,6 +314,7 @@ const distinct=(val,count,gen)=>{const s=new Set([val]);let g=0;while(s.size<cou
 /* كل لعبة: سؤال واحد يرجع النص والخيارات */
 const GAMES=[
  {id:'puzzle',t:'ركّبي الصورة',i:'🧩',c:'#ff6fa9',custom:runPuzzle},
+ {id:'maze',t:'المتاهة',i:'🐰',c:'#4fb83f',custom:runMaze},
  {id:'words',t:'كلماتي',i:'🍎',c:'#8d5cff',make(l){
    const opts=shuffle(WORDS).slice(0,[2,3,4][l-1]),w=pick(opts);
    return{prompt:`وين ${w[1]}؟`,say:`وين ${w[1]}؟`,cols:opts.length===3?3:2,
@@ -546,8 +558,74 @@ function runTeeth(g,my){
   }
 }
 
+/* ---------- لعبة: المتاهة ---------- */
+let mazeMove=null;
+addEventListener('keydown',e=>{if(!mazeMove)return;const k={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(k){e.preventDefault();mazeMove(k[0],k[1])}});
+const MZ=[['🐰','🥕'],['🐭','🧀'],['🐝','🌼'],['🐶','🦴'],['🐵','🍌'],['🐱','🐟']];
+function runMaze(g,my){
+  const N=3,pairs=shuffle(MZ);let k=0;next();
+  function next(){
+    mazeMove=null;if(my!==gen)return;if(k>=N)return roundDone(g);
+    setDots(k,N);const n=[[4,5,5],[5,6,7],[7,8,9]][S.level-1][k],[hero,goal]=k===0?MZ[0]:pairs[k];k++;
+    setPrompt(`ودّي ${hero} إلى ${goal}`, k===1?'ساعدي الأرنب يوصل للجزرة':'ساعديه يوصل');
+    /* بناء المتاهة */
+    const W=Array.from({length:n*n},()=>[1,1,1,1]),seen=new Array(n*n).fill(0),st=[0];seen[0]=1;
+    const D=[[0,-1,0,2],[1,0,1,3],[0,1,2,0],[-1,0,3,1]];
+    while(st.length){const c=st[st.length-1],x=c%n,y=(c/n)|0;
+      const nb=D.filter(([dx,dy])=>{const a=x+dx,b=y+dy;return a>=0&&b>=0&&a<n&&b<n&&!seen[b*n+a]});
+      if(!nb.length){st.pop();continue}
+      const [dx,dy,w,o]=pick(nb),t=(y+dy)*n+x+dx;W[c][w]=0;W[t][o]=0;seen[t]=1;st.push(t)}
+    let lines='';
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const w=W[y*n+x];
+      if(y===0&&w[0])lines+=`<line x1="${x}" y1="0" x2="${x+1}" y2="0"/>`;
+      if(x===0&&w[3])lines+=`<line x1="0" y1="${y}" x2="0" y2="${y+1}"/>`;
+      if(w[1])lines+=`<line x1="${x+1}" y1="${y}" x2="${x+1}" y2="${y+1}"/>`;
+      if(w[2])lines+=`<line x1="${x}" y1="${y+1}" x2="${x+1}" y2="${y+1}"/>`}
+    const area=$('#area');
+    area.innerHTML=`<div class="mz"><svg viewBox="-0.15 -0.15 ${n+.3} ${n+.3}">
+      <polyline class="tr" fill="none" stroke="#fff" stroke-width=".16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=".01 .3" opacity=".9"/>
+      <g stroke="#8d5cff" stroke-width=".14" stroke-linecap="round">${lines}</g></svg>
+      <div class="mz-goal">${goal}</div><div class="mz-hero">${hero}</div></div>
+      <div class="pad"><span></span><button data-d="0,-1" aria-label="فوق">▲</button><span></span>
+      <button data-d="-1,0" aria-label="يسار">◀</button><button data-d="0,1" aria-label="تحت">▼</button><button data-d="1,0" aria-label="يمين">▶</button></div>`;
+    const r=area.getBoundingClientRect(),SZ=Math.min(r.width*.94,r.height-150,540),u=SZ/(n+.3);
+    const mz=area.querySelector('.mz'),h=area.querySelector('.mz-hero'),gl=area.querySelector('.mz-goal'),tr=area.querySelector('.tr');
+    mz.style.width=mz.style.height=SZ+'px';
+    const place=(el,x,y)=>{Object.assign(el.style,{left:(.15+x)*u+'px',top:(.15+y)*u+'px',width:u+'px',height:u+'px',fontSize:u*.72+'px'})};
+    let px=0,py=0,done=false;const trail=[[.5,.5]];
+    place(h,0,0);place(gl,n-1,n-1);
+    function step(dx,dy){
+      if(done||my!==gen)return false;
+      const d=D.findIndex(v=>v[0]===dx&&v[1]===dy);
+      if(W[py*n+px][d]){tone(190,0,.1,'sine',.12);return false}
+      px+=dx;py+=dy;place(h,px,py);trail.push([px+.5,py+.5]);
+      tr.setAttribute('points',trail.map(p=>p.join(',')).join(' '));
+      tone(520+((px+py)%5)*70,0,.06,'triangle',.1);
+      if(px===n-1&&py===n-1){done=true;mazeMove=null;h.classList.add('win');sfx.ok();
+        setTimeout(()=>{if(my!==gen)return;burstEl(gl,50);speak('وصل! أحسنتِ')},250);
+        setTimeout(()=>{if(my===gen)next()},2300)}
+      return true;
+    }
+    mazeMove=(dx,dy)=>{ac();step(dx,dy)};
+    area.querySelectorAll('.pad button').forEach(b=>b.onclick=()=>{const [dx,dy]=b.dataset.d.split(',').map(Number);mazeMove(dx,dy)});
+    /* السحب بالإصبع */
+    let dragging=false;
+    const toward=e=>{
+      const b=mz.getBoundingClientRect(),cx=Math.floor((e.clientX-b.left)/u-.15),cy=Math.floor((e.clientY-b.top)/u-.15);
+      if(cx<0||cy<0||cx>=n||cy>=n)return;
+      for(let i=0;i<n*2&&(cx!==px||cy!==py);i++){
+        const sx=Math.sign(cx-px),sy=Math.sign(cy-py),fx=Math.abs(cx-px)>=Math.abs(cy-py);
+        if(!((fx&&sx&&!W[py*n+px][sx>0?1:3]&&step(sx,0))||(sy&&!W[py*n+px][sy>0?2:0]&&step(0,sy))||(!fx&&sx&&!W[py*n+px][sx>0?1:3]&&step(sx,0))))break;
+      }
+    };
+    mz.addEventListener('pointerdown',e=>{e.preventDefault();ac();dragging=true;toward(e)});
+    mz.addEventListener('pointermove',e=>{if(dragging)toward(e)});
+    ['pointerup','pointercancel','pointerleave'].forEach(t=>mz.addEventListener(t,()=>dragging=false));
+  }
+}
+
 /* ---------- الأزرار ---------- */
-function goHome(){gen++;drag=null;document.querySelectorAll('.pc.dragging,.bub').forEach(e=>e.remove());$('#brush').style.display='none';
+function goHome(){gen++;drag=null;mazeMove=null;document.querySelectorAll('.pc.dragging,.bub').forEach(e=>e.remove());$('#brush').style.display='none';
   if('speechSynthesis' in window)speechSynthesis.cancel();$('#reward').classList.remove('on');renderHub();show('hub')}
 $('#backBtn').onclick=()=>{sfx.tap();goHome()};
 $('#rwHome').onclick=()=>{sfx.tap();goHome()};
